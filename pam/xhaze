@@ -1,0 +1,2 @@
+# Debian, Ubuntu, Mint. On Arch or Fedora, use "auth include system-auth".
+@include common-auth
