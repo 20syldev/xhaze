@@ -1,0 +1,8 @@
+# bash completion for xhaze
+
+_xhaze() {
+    local cur=${COMP_WORDS[COMP_CWORD]}
+    mapfile -t COMPREPLY < <(compgen -W '-b -t -h -v --help --version' -- "$cur")
+}
+
+complete -F _xhaze xhaze
