@@ -1,0 +1,105 @@
+.TH XHAZE 1 "December 2026" "xhaze 0.1.0" "User Commands"
+.SH NAME
+xhaze \- small and safe X11 screen locker
+.SH SYNOPSIS
+.B xhaze
+.RB [ \-b | \-t ]
+.RB [ \-h ]
+.RB [ \-v ]
+.SH DESCRIPTION
+.B xhaze
+locks the X display until the password of the user who started it is typed.
+There is no prompt and no text on screen: just type the password and press
+.BR Return .
+The mouse pointer is a padlock whose colour shows what is going on:
+.TP
+.B white
+locked, nothing typed yet
+.TP
+.B blue
+typing
+.TP
+.B amber
+checking the password
+.TP
+.B red
+wrong password
+.PP
+.B BackSpace
+deletes the last character,
+.B Escape
+or
+.B Ctrl+U
+clears everything. Dead keys, AltGr and any keyboard layout work as on the
+desktop, so passwords with accents or symbols are fine.
+.PP
+Input is locked first, before anything is drawn. If any keyboard, mouse or
+touchscreen cannot be grabbed (an open menu, another locker),
+.B xhaze
+gives up after two seconds and exits with status 1 instead of pretending to
+lock.
+.SH OPTIONS
+.TP
+.B \-b
+Hide the screen behind black. This is the default.
+.TP
+.B \-t
+Transparent: lock input only, the screen stays visible.
+Notifications and open windows can be read by anyone passing by.
+.TP
+.BR \-h ", " \-\-help
+Show a short help.
+.TP
+.BR \-v ", " \-\-version
+Show the version.
+.SH AUTHENTICATION
+Passwords are checked by PAM with the service
+.BR xhaze ,
+installed as
+.IR /etc/pam.d/xhaze .
+Each attempt runs in a separate, short-lived process: if a PAM module crashes
+or hangs (30 s limit), the attempt fails and the screen stays locked.
+.B xhaze
+needs no setuid or setgid bit.
+.B xhaze
+refuses to start if the PAM service file is missing.
+.SH SLEEP AND IDLE LOCKING
+.B xhaze
+works with
+.BR xss-lock (1),
+including its sleep delay:
+.PP
+.RS
+xss-lock \-\-transfer\-sleep\-lock \-\- xhaze
+.RE
+.PP
+The sleep inhibitor is released only once the screen is locked.
+.SH SECURITY NOTES
+.B xhaze
+ignores SIGHUP, SIGINT and SIGQUIT, disables core dumps and keeps the
+password in locked memory that is wiped after each attempt.
+.PP
+Like every X11 locker, it cannot stop a process of the same user from killing
+it, nor switching to another virtual terminal. To end the session if
+.B xhaze
+dies abnormally, run it as:
+.PP
+.RS
+xhaze || loginctl terminate-session "$XDG_SESSION_ID"
+.RE
+.PP
+Any X client can also read raw input events (XInput 2), which is a limit of
+X11 itself.
+.SH EXIT STATUS
+.TP
+.B 0
+unlocked with the right password
+.TP
+.B 1
+could not lock (no display, input already grabbed, no PAM service)
+.TP
+.B 2
+invalid arguments
+.SH SEE ALSO
+.BR xss-lock (1),
+.BR pam (8)
