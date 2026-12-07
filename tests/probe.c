@@ -86,14 +86,69 @@ static int type_on(xcb_connection_t *c, uint8_t device, int count, char **codes)
 }
 
 /**
+ * Give the screen a recognisable content: black and white vertical stripes, 4 pixels wide.
+ * They are set as the root background, so they survive windows coming and going.
+ *
+ * @param c - Open connection without error
+ * @param screen - Screen to paint
+ */
+static void paint_stripes(xcb_connection_t *c, const xcb_screen_t *screen) {
+    xcb_pixmap_t pm = xcb_generate_id(c);
+    xcb_create_pixmap(c, screen->root_depth, pm, screen->root, 8, 8);
+    xcb_gcontext_t gc = xcb_generate_id(c);
+    xcb_create_gc(c, gc, pm, XCB_GC_FOREGROUND, &screen->black_pixel);
+    xcb_rectangle_t dark = {0, 0, 4, 8}, light = {4, 0, 4, 8};
+    xcb_poly_fill_rectangle(c, pm, gc, 1, &dark);
+    xcb_change_gc(c, gc, XCB_GC_FOREGROUND, &screen->white_pixel);
+    xcb_poly_fill_rectangle(c, pm, gc, 1, &light);
+    xcb_change_window_attributes(c, screen->root, XCB_CW_BACK_PIXMAP, &pm);
+    xcb_clear_area(c, 0, screen->root, 0, 0, 0, 0);
+    xcb_free_pixmap(c, pm);
+    xcb_free_gc(c, gc);
+    free(xcb_get_input_focus_reply(c, xcb_get_input_focus(c), NULL));
+}
+
+/**
+ * Print the darkest and the lightest blue level seen on a line across the middle of the screen.
+ *
+ * @param c - Open connection without error
+ * @param screen - Screen to look at, 32 bits per pixel
+ * @returns 0 once printed, 2 if the screen cannot be read
+ */
+static int look(xcb_connection_t *c, const xcb_screen_t *screen) {
+    uint16_t width = screen->width_in_pixels / 2;
+    xcb_get_image_reply_t *r = xcb_get_image_reply(
+        c,
+        xcb_get_image(c, XCB_IMAGE_FORMAT_Z_PIXMAP, screen->root, (int16_t)(width / 2),
+                      (int16_t)(screen->height_in_pixels / 2), width, 1, ~0u),
+        NULL);
+    if (!r || xcb_get_image_data_length(r) < width * 4) {
+        free(r);
+        return 2;
+    }
+    const uint8_t *data = xcb_get_image_data(r);
+    int low = 255, high = 0;
+    for (int x = 0; x < width; x++) {
+        int v = data[x * 4];
+        low = v < low ? v : low;
+        high = v > high ? v : high;
+    }
+    printf("%d %d\n", low, high);
+    free(r);
+    return 0;
+}
+
+/**
  * Test helper that tells whether someone holds the keyboard and pointer grabs.
  * It can also play another client: one hogging the keyboard, one forging a screen resize,
- * or one typing on a chosen keyboard.
+ * one typing on a chosen keyboard, or one drawing and reading the screen.
  *
- * @param argc - 3 for hold, 4 for forge, 4 or more for type, anything else runs the grab check
+ * @param argc - 2 for paint and look, 3 for hold, 4 for forge, 4 or more for type, anything
+ *               else runs the grab check
  * @param argv - "hold SECS" keeps the keyboard grabbed for SECS seconds, "forge W H" sends
  *               a fake root ConfigureNotify announcing a W by H pixel screen, "type ID
- *               CODE..." presses keycodes on the keyboard with that XInput id
+ *               CODE..." presses keycodes on the keyboard with that XInput id, "paint" draws
+ *               stripes on the screen and "look" prints its darkest and lightest levels
  * @returns 0 if both are already grabbed (locked) or the requested mode succeeded, 1 if the
  *          check finds at least one not already grabbed, 2 on error
  */
@@ -103,7 +158,20 @@ int main(int argc, char **argv) {
         fprintf(stderr, "probe: cannot open display\n");
         return 2;
     }
-    xcb_window_t root = xcb_setup_roots_iterator(xcb_get_setup(c)).data->root;
+    xcb_screen_t *screen = xcb_setup_roots_iterator(xcb_get_setup(c)).data;
+    xcb_window_t root = screen->root;
+
+    if (argc == 2 && strcmp(argv[1], "paint") == 0) {
+        paint_stripes(c, screen);
+        xcb_disconnect(c);
+        return 0;
+    }
+
+    if (argc == 2 && strcmp(argv[1], "look") == 0) {
+        int rc = look(c, screen);
+        xcb_disconnect(c);
+        return rc;
+    }
 
     if (argc == 4 && strcmp(argv[1], "forge") == 0) {
         // Any client can forge this event. SendEvent carries 32 bytes, more than the struct.

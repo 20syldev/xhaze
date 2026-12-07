@@ -182,7 +182,7 @@ static void set_name(lock_t *lk, xcb_window_t win) {
  * @param lk - Overwritten entirely, no previous content is needed
  * @param conn - Open connection, borrowed: it must outlive the lock
  * @param screen - Screen to lock, borrowed from the connection setup
- * @param mode - Only MODE_BLACK creates the cover window
+ * @param mode - Every mode but MODE_TRANSPARENT creates the cover window, black at first
  * @returns 0 on success, -1 (with a message on stderr) if XInput 2.2 cannot be negotiated; the
  *     other requests are not checked for errors
  */
@@ -220,7 +220,7 @@ int lock_init(lock_t *lk, xcb_connection_t *conn, xcb_screen_t *screen, lock_mod
     set_name(lk, lk->input);
 
     lk->cover = XCB_NONE;
-    if (mode == MODE_BLACK) {
+    if (mode != MODE_TRANSPARENT) {
         lk->cover = xcb_generate_id(conn);
         uint32_t cover_values[] = {screen->black_pixel, 1,
                                    own_mask | XCB_EVENT_MASK_VISIBILITY_CHANGE};
@@ -332,6 +332,18 @@ int lock_grab(lock_t *lk, int timeout_ms) {
         sleep_ms(10);
     }
     return 0;
+}
+
+/**
+ * Show a picture on the cover instead of plain black, from the next time it is painted.
+ * The server tiles it if the screen grows later.
+ *
+ * @param lk - Lock set up by lock_init with a cover window
+ * @param pixmap - Picture of the root depth, freed here: the server keeps it for the window
+ */
+void lock_set_background(lock_t *lk, xcb_pixmap_t pixmap) {
+    xcb_change_window_attributes(lk->conn, lk->cover, XCB_CW_BACK_PIXMAP, &pixmap);
+    xcb_free_pixmap(lk->conn, pixmap);
 }
 
 /**

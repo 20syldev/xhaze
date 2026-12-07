@@ -6,10 +6,12 @@
 #include <xcb/xcb.h>
 
 /**
- * What the lock leaves visible. MODE_BLACK hides every output behind an opaque black cover.
+ * What the lock leaves visible. MODE_BLUR and MODE_BLACK hide every output behind an opaque
+ * cover: black, unless lock_set_background gives it a picture, which MODE_BLUR is meant for.
  * MODE_TRANSPARENT locks the input only, the screen stays visible.
  */
 typedef enum {
+    MODE_BLUR,
     MODE_BLACK,
     MODE_TRANSPARENT,
 } lock_mode_t;
@@ -40,6 +42,7 @@ typedef struct {
 
 int lock_init(lock_t *lk, xcb_connection_t *conn, xcb_screen_t *screen, lock_mode_t mode);
 int lock_grab(lock_t *lk, int timeout_ms);
+void lock_set_background(lock_t *lk, xcb_pixmap_t pixmap);
 void lock_show(lock_t *lk);
 void lock_raise(lock_t *lk);
 void lock_resize(lock_t *lk, uint16_t width, uint16_t height);

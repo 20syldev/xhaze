@@ -18,6 +18,7 @@
 #include "auth.h"
 #include "keys.h"
 #include "lock.h"
+#include "render.h"
 
 // Normally set by the Makefile.
 #ifndef XHAZE_VERSION
@@ -29,6 +30,9 @@
 
 // Shorter limit for the grab that follows a change in the input devices.
 #define REGRAB_TIMEOUT_MS 500
+
+// Longest wait for the blurred picture, the screen is covered in black beyond it.
+#define RENDER_TIMEOUT_MS 1000
 
 // A password check still running after this long is killed; the test build lowers it.
 #ifndef AUTH_TIMEOUT_MS
@@ -375,6 +379,19 @@ static int next_timeout(const app_t *app, long t) {
 }
 
 /**
+ * Handle every X event already received, without waiting for more.
+ *
+ * @param app - Locker whose windows are already shown
+ */
+static void drain(app_t *app) {
+    xcb_generic_event_t *ev;
+    while ((ev = xcb_poll_for_event(app->conn))) {
+        on_event(app, ev);
+        free(ev);
+    }
+}
+
+/**
  * Process X events, password verdicts and timers until the right password is given.
  * Exits the process with status 1 if the connection to the X server is lost.
  *
@@ -393,11 +410,7 @@ static void run(app_t *app) {
         }
 
         // Always drain: xcb may hold events queued while waiting for replies.
-        xcb_generic_event_t *ev;
-        while ((ev = xcb_poll_for_event(app->conn))) {
-            on_event(app, ev);
-            free(ev);
-        }
+        drain(app);
         if (xcb_connection_has_error(app->conn)) {
             // The server is gone or dropped us (XKillClient): this connection cannot lock any more.
             fprintf(stderr, "xhaze: lost the connection to the X server\n");
@@ -481,7 +494,8 @@ static int sleep_lock_fd(void) {
  */
 static void usage(FILE *out) {
     fprintf(out, "usage: xhaze [-b | -t] [-h] [-v]\n"
-                 "  -b             hide the screen behind black (default)\n"
+                 "Without option, the screen is blurred.\n"
+                 "  -b             hide the screen behind black\n"
                  "  -t             transparent: lock input only, the screen stays visible\n"
                  "  -h, --help     show this help\n"
                  "  -v, --version  show the version\n");
@@ -491,7 +505,8 @@ static void usage(FILE *out) {
  * Lock the X display until the password of the user is typed.
  *
  * @param argc - Argument count; non-option arguments are refused, unless -h or -v answers first
- * @param argv - Options -b (black, the default), -t (transparent), -h or --help, -v or --version
+ * @param argv - Options -b (black), -t (transparent), -h or --help, -v or --version; the screen
+ *               is blurred without -b or -t
  * @returns 0 once unlocked or after help or version, 1 if it cannot lock or loses the X server,
  *          2 on invalid arguments
  */
@@ -501,7 +516,7 @@ int main(int argc, char **argv) {
         {"version", no_argument, NULL, 'v'},
         {NULL, 0, NULL, 0},
     };
-    lock_mode_t mode = MODE_BLACK;
+    lock_mode_t mode = MODE_BLUR;
     int opt;
     while ((opt = getopt_long(argc, argv, "bthv", long_options, NULL)) != -1) {
         switch (opt) {
@@ -562,9 +577,22 @@ int main(int argc, char **argv) {
                         "running? Not locking.\n");
         return 1;
     }
+
+    // The picture is taken once input is held, and before the cover hides the screen.
+    if (mode == MODE_BLUR) {
+        xcb_pixmap_t blurred = render_blur(app.conn, app.screen, RENDER_TIMEOUT_MS);
+        if (blurred == XCB_NONE) {
+            fprintf(stderr, "xhaze: warning: cannot blur the screen, covering it in black\n");
+        } else {
+            lock_set_background(&app.lock, blurred);
+        }
+    }
     lock_show(&app.lock);
     app.last_raise = now_ms();
     set_state(&app, STATE_IDLE);
+
+    // Events received while locking, a screen resize for one, wait in a queue poll() cannot see.
+    drain(&app);
 
     if (sleep_fd >= 0) {
         close(sleep_fd);

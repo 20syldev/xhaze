@@ -11,7 +11,7 @@ XVFB=
 LPID=
 
 # A missing tool must stop the run: some checks would silently pass without it.
-for tool in Xvfb xdotool xinput xwininfo setxkbmap xmodmap; do
+for tool in Xvfb xdotool xinput xwininfo setxkbmap xmodmap xrandr; do
     command -v "$tool" >/dev/null || { echo "missing tool: $tool"; exit 1; }
 done
 
@@ -26,7 +26,7 @@ cleanup() {
     fi
     pkill -f "$WORK/checkpw" 2>/dev/null
     rm -f "$WORK/pam/xhaze-test" "$WORK/checkpw" "$WORK/err" "$WORK/xvfb.log" "$WORK/display" \
-        "$WORK/sleep" "$WORK/sleepstate"
+        "$WORK/sleep" "$WORK/sleepstate" "$WORK/resize" "$WORK/resized"
     rmdir "$WORK/pam" "$WORK" 2>/dev/null
 }
 trap cleanup EXIT
@@ -291,6 +291,92 @@ for how in floated disabled; do
         ko "$how then restored keyboard types each key once (exit $RC)"
     fi
 done
+
+# 16. Striped screen: blurred to grey by default, black with -b, left as it is with -t.
+"$PROBE" paint
+# shows LOW_MAX HIGH_MIN HIGH_MAX: darkest and lightest levels now on screen.
+shows() {
+    read -r low high < <("$PROBE" look) || return 1
+    [ "$low" -le "$1" ] && [ "$high" -ge "$2" ] && [ "$high" -le "$3" ]
+}
+blurred() { read -r low high < <("$PROBE" look) && [ "$low" -ge 100 ] && [ "$high" -le 155 ]; }
+black() { shows 0 0 0; }
+untouched() { shows 0 255 255; }
+
+for case in "blurred:" "black:-b" "untouched:-t"; do
+    want=${case%:*}
+    opt=${case#*:}
+    if ! start_lock $opt; then
+        ko "xhaze $opt: did not lock"
+        continue
+    fi
+    if wait_for "$want" && sleep 0.3 && "$want" && ! grep -q "cannot blur" "$WORK/err"; then
+        ok "xhaze ${opt:-without option} shows the screen $want"
+    else
+        ko "xhaze ${opt:-without option} shows the screen $want (levels $("$PROBE" look))"
+    fi
+    keys h u n t e r 2 Return
+    wait_exit
+done
+
+# 17. A renderer that dies, hangs or fails leaves a black screen, and the lock works as usual.
+for fault in crash hang fail; do
+    export XHAZE_TEST_RENDER=$fault
+    if start_lock; then
+        if wait_for black && grep -q "cannot blur" "$WORK/err" && alive && locked && checked; then
+            ok "renderer $fault: black screen, still locked"
+        else
+            ko "renderer $fault: black screen, still locked (levels $("$PROBE" look))"
+        fi
+        keys h u n t e r 2 Return
+        wait_exit
+        if [ "$RC" -eq 0 ]; then ok "renderer $fault: unlocks"; else ko "renderer $fault: unlocks (exit $RC)"; fi
+    else
+        ko "renderer $fault: did not lock"
+    fi
+    unset XHAZE_TEST_RENDER
+done
+
+# 18. Input is already held while the picture is being made: no waiting for the lock here.
+export XHAZE_TEST_RENDER=hang
+: >"$WORK/err"
+"$BIN" 2>"$WORK/err" &
+LPID=$!
+if wait_for find_checker && locked; then
+    ok "input is grabbed before the picture is taken"
+else
+    ko "input is grabbed before the picture is taken"
+fi
+
+# 19. A resize during the render is applied before the xss-lock sleep fd is released.
+wait_for black
+keys h u n t e r 2 Return
+wait_exit
+mkfifo "$WORK/resize"
+(
+    cat "$WORK/resize" >/dev/null
+    xwininfo -root -tree | grep '"xhaze"'
+) >"$WORK/resized" &
+READER=$!
+: >"$WORK/err"
+(
+    exec 5>"$WORK/resize"
+    XSS_SLEEP_LOCK_FD=5 exec "$BIN" 2>"$WORK/err"
+) &
+LPID=$!
+wait_for find_checker
+# Xvfb cannot grow past its first size, so shrink; xrandr complains about the output but does it.
+xrandr --fb 1024x600 >/dev/null 2>&1
+wait "$READER"
+if grep -q . "$WORK/resized" && ! grep -qv "1024x600+0+0" "$WORK/resized"; then
+    ok "resize during the render is covered before suspend is allowed"
+else
+    ko "resize during the render is covered before suspend is allowed"
+    cat "$WORK/resized"
+fi
+keys h u n t e r 2 Return
+wait_exit
+unset XHAZE_TEST_RENDER
 
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
