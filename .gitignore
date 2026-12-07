@@ -2,4 +2,5 @@
 /xhaze-test
 /tests/probe
 /tests/typing
+/tests/blur
 *.o

@@ -46,8 +46,13 @@ tests/typing: tests/typing.c src/keys.c src/keys.h Makefile
 	$(CC) $(XCPPFLAGS) $(CPPFLAGS) $(XCFLAGS) $(CFLAGS) -fsanitize=address,undefined \
 		$(XLDFLAGS) $(LDFLAGS) -o $@ tests/typing.c src/keys.c $(XLDLIBS) $(LDLIBS)
 
-check: xhaze-test tests/probe tests/typing
+tests/blur: tests/blur.c src/blur.c src/blur.h Makefile
+	$(CC) $(XCPPFLAGS) $(CPPFLAGS) $(XCFLAGS) $(CFLAGS) -fsanitize=address,undefined \
+		$(XLDFLAGS) $(LDFLAGS) -o $@ tests/blur.c src/blur.c $(LDLIBS)
+
+check: xhaze-test tests/probe tests/typing tests/blur
 	tests/typing
+	tests/blur
 	tests/run.sh
 
 install: xhaze
@@ -60,7 +65,7 @@ uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/xhaze $(DESTDIR)$(MANDIR)/xhaze.1 \
 		$(DESTDIR)$(PAMDIR)/$(PAM_SERVICE) $(DESTDIR)$(COMPDIR)/xhaze
 
-FORMAT_SRC  := $(SRC) $(HDR) tests/probe.c tests/typing.c
+FORMAT_SRC  := $(SRC) $(HDR) tests/blur.c tests/probe.c tests/typing.c
 
 format:
 	clang-format -i $(FORMAT_SRC)
@@ -69,6 +74,6 @@ format-check:
 	clang-format --dry-run --Werror $(FORMAT_SRC)
 
 clean:
-	rm -f xhaze xhaze-test tests/probe tests/typing $(OBJ)
+	rm -f xhaze xhaze-test tests/probe tests/typing tests/blur $(OBJ)
 
 .PHONY: all check format format-check install uninstall clean
