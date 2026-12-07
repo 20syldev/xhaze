@@ -1,0 +1,38 @@
+name: CI
+
+on:
+    push:
+        branches: [master]
+    pull_request:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    format:
+        name: Format
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v7
+            - name: Install clang-format
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y --no-install-recommends clang-format
+            - run: make format-check
+
+    check:
+        name: Build & test
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v7
+            - name: Install dependencies
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y --no-install-recommends build-essential pkg-config \
+                      libxcb1-dev libxcb-xinput-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev \
+                      libpam0g-dev xkb-data x11-common xvfb xdotool xinput x11-utils x11-xkb-utils x11-xserver-utils
+            - run: make CFLAGS="-O2 -g -Werror"
+            - run: make check
