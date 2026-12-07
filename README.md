@@ -2,11 +2,12 @@
 
 A small and safe X11 screen locker.
 
-No prompt, no theme, no config file: run `xhaze`, the screen goes black and
+No prompt, no theme, no config file: run `xhaze`, the screen is blurred and
 the pointer becomes a padlock. Type your password, press Return.
 
 ```
-xhaze        # lock, black screen
+xhaze        # lock, blurred screen
+xhaze -b     # lock, black screen
 xhaze -t     # lock input only, screen stays visible
 ```
 
@@ -22,14 +23,14 @@ red (wrong password).
   stays locked.
 - **Every input device is held**: all keyboards and pointers, touchscreens
   and floating devices (XInput 2.2), including ones plugged in while locked.
+- **A blur that cannot hurt**: input is grabbed first, then a separate process
+  takes the picture and blurs it. If it fails or takes more than a second, the
+  screen is black. xhaze never writes the picture to disk.
 - **Your keyboard layout just works**: AZERTY, dead keys (`^` + `e` = `ê`),
   AltGr (`€`), via xkbcommon.
 - **No setuid**, password kept in locked memory and wiped after each attempt,
   core dumps disabled.
-- **Tiny**: about 1,000 lines of C, only depends on xcb, xkbcommon and PAM.
-
-Coming in 0.2: blur of the screen behind the lock, computed in memory, never
-written to disk, and only after the screen is already locked.
+- **Tiny**: about 1,300 lines of C, only depends on xcb, xkbcommon and PAM.
 
 ## Install
 
@@ -81,12 +82,16 @@ sudo apt install xvfb xdotool xinput x11-utils x11-xkb-utils x11-xserver-utils
 make check
 ```
 
-Runs a keyboard layout unit test and integration tests on a private Xvfb
-display, with a test PAM service: wrong password, crashed PAM process,
-signals, device hotplug, layout changes, editing keys, grab refusal. Test binaries are built
-with AddressSanitizer and UndefinedBehaviorSanitizer.
+Runs unit tests of the keyboard layouts and of the blur, then integration tests
+on a private Xvfb display, with a test PAM service: wrong password, crashed PAM
+process, signals, device hotplug, layout changes, editing keys, grab refusal,
+what each mode leaves on screen, a renderer that dies, hangs or fails. Test binaries
+are built with AddressSanitizer and UndefinedBehaviorSanitizer.
 
 ## Limits
+
+The blur hides text of usual sizes, but colours, the shape of windows and very
+large text can still be made out: use `-b` to hide everything.
 
 Like every X11 locker, xhaze cannot stop a process of the same user from
 killing it, nor a switch to another virtual terminal. See `man xhaze`,

@@ -9,7 +9,8 @@ xhaze \- small and safe X11 screen locker
 .SH DESCRIPTION
 .B xhaze
 locks the X display until the password of the user who started it is typed.
-There is no prompt and no text on screen: just type the password and press
+The screen is blurred. There is no prompt and no text: just type the password
+and press
 .BR Return .
 The mouse pointer is a padlock whose colour shows what is going on:
 .TP
@@ -41,7 +42,7 @@ lock.
 .SH OPTIONS
 .TP
 .B \-b
-Hide the screen behind black. This is the default.
+Cover the screen in black instead of blurring it.
 .TP
 .B \-t
 Transparent: lock input only, the screen stays visible.
@@ -52,6 +53,16 @@ Show a short help.
 .TP
 .BR \-v ", " \-\-version
 Show the version.
+.SH BLUR
+The picture is taken once input is locked and before the screen is covered, by
+a separate process: if it fails or takes more than one second, the screen is
+covered in black.
+.B xhaze
+never writes the picture to disk. Text of usual sizes cannot be read, but
+colours, the shape of windows and very large text can still be made out: use
+.B \-b
+to hide everything. When the screen grows while locked, the picture is
+repeated to fill it.
 .SH AUTHENTICATION
 Passwords are checked by PAM with the service
 .BR xhaze ,
